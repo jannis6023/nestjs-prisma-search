@@ -7,7 +7,7 @@ Declare once which fields of a DTO may be filtered, sorted and searched. You get
 - a request DTO with per-field operator filters, `AND` / `OR` / `NOT`, sorting, free-text search and paging,
 - strict validation: unknown fields or operators are a `400`, never silently dropped,
 - an exact OpenAPI schema, so generated clients (Orval, openapi-generator, …) get autocompletion for exactly the allowed fields and operators,
-- a safe translation into Prisma `where` / `orderBy` / `skip` / `take`, run as `findMany` + `count` in one transaction.
+- a safe translation into Prisma `where` / `orderBy` / `skip` / `take`, run as concurrent `findMany` + `count` (optionally in one transaction).
 
 Works with any Prisma model and database. Prisma is not a dependency: the library only needs the `findMany` / `count` / `$transaction` surface of your client.
 
@@ -131,6 +131,7 @@ Nullable fields additionally get `isNull: true | false`.
 | `tieBreaker` | Appended to `orderBy` for a stable page order, e.g. `{ id: 'asc' }`. |
 | `handledFields` | Fields you evaluate yourself: skipped at the top level of `where`, rejected inside `AND` / `OR` / `NOT`. |
 | `select` / `include` / `omit` | Passed to `findMany` (`runSearch` only). |
+| `transaction` | `runSearch` only: runs `findMany` and `count` in one `$transaction`, `true` or with its options (`{ timeout, maxWait, isolationLevel }`). Off by default: Prisma's driver adapters run it as an interactive transaction that fails after 5 s. |
 
 Use `toPrismaQuery` when you need to run the query yourself (raw SQL, extra post-processing, a different count strategy).
 
