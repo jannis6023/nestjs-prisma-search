@@ -508,13 +508,10 @@ describe('search Prisma translation', () => {
     );
   });
 
-  it('runs findMany and count with the same where in one transaction', async () => {
-    const findMany = jest.fn((args: object) => ({ op: 'findMany', args }));
-    const count = jest.fn((args: object) => ({ op: 'count', args }));
-    const $transaction = jest.fn((ops: unknown[]) => {
-      expect(ops).toHaveLength(2);
-      return Promise.resolve([[{ id: 1 }], 7]);
-    });
+  it('runs findMany and count with the same where, without a transaction', async () => {
+    const findMany = jest.fn((args: object) => Promise.resolve([{ id: 1 }]));
+    const count = jest.fn((args: object) => Promise.resolve(7));
+    const $transaction = jest.fn();
 
     const result = await runSearch(
       { $transaction },
@@ -536,6 +533,7 @@ describe('search Prisma translation', () => {
     const findArgs = findMany.mock.calls[0][0] as Record<string, unknown>;
     const countArgs = count.mock.calls[0][0] as Record<string, unknown>;
     expect(countArgs).toEqual({ where: findArgs.where });
+    expect($transaction).not.toHaveBeenCalled();
     expect(findArgs).toMatchObject({
       skip: 10,
       take: 5,
@@ -548,5 +546,42 @@ describe('search Prisma translation', () => {
         ],
       },
     });
+  });
+
+  it('runs findMany and count in one transaction when asked', async () => {
+    const findMany = jest.fn((args: object) => ({ op: 'findMany', args }));
+    const count = jest.fn((args: object) => ({ op: 'count', args }));
+    const $transaction = jest.fn((ops: unknown[], _options?: object) => {
+      expect(ops).toEqual([
+        { op: 'findMany', args: expect.anything() },
+        { op: 'count', args: expect.anything() },
+      ]);
+      return Promise.resolve([[{ id: 1 }], 7]);
+    });
+
+    const result = await runSearch(
+      { $transaction },
+      { findMany, count },
+      build({}),
+      { transaction: { timeout: 20000 } },
+    );
+
+    expect(result).toMatchObject({ items: [{ id: 1 }], total: 7 });
+    expect($transaction).toHaveBeenCalledWith(expect.any(Array), {
+      timeout: 20000,
+    });
+  });
+
+  it('uses the client defaults for transaction: true', async () => {
+    const $transaction = jest.fn(() => Promise.resolve([[], 0]));
+
+    await runSearch(
+      { $transaction },
+      { findMany: () => ({}), count: () => ({}) },
+      build({}),
+      { transaction: true },
+    );
+
+    expect($transaction).toHaveBeenCalledWith(expect.any(Array), undefined);
   });
 });

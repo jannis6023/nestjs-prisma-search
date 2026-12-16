@@ -238,20 +238,39 @@ export interface SearchDelegate {
   count(args: object): unknown;
 }
 
+/** Options of Prisma's `$transaction`. */
+export interface SearchTransactionOptions {
+  maxWait?: number;
+  timeout?: number;
+  isolationLevel?: string;
+}
+
 /** Minimal client surface for the array form of `$transaction`. */
 export interface SearchTransactionClient {
-  $transaction(queries: never[]): Promise<unknown[]>;
+  $transaction(
+    queries: never[],
+    options?: SearchTransactionOptions,
+  ): Promise<unknown[]>;
 }
 
 export interface RunSearchOptions extends SearchQueryOptions {
   select?: object;
   include?: object;
   omit?: object;
+  /**
+   * Runs `findMany` and `count` in one transaction, with these options for
+   * `$transaction` (`true`: Prisma's defaults). Off by default: with driver
+   * adapters Prisma runs the array form as an interactive transaction that
+   * holds a connection for both queries and fails after 5 s, and under READ
+   * COMMITTED it does not make the total match the page anyway.
+   */
+  transaction?: boolean | SearchTransactionOptions;
 }
 
 /**
- * Runs `findMany` and `count` with the same `where` in one transaction and
- * returns `{ items, total, page, pageSize }`.
+ * Runs `findMany` and `count` with the same `where`, concurrently or with
+ * `transaction` in one transaction, and returns
+ * `{ items, total, page, pageSize }`.
  */
 export async function runSearch<TItem = any>(
   client: SearchTransactionClient,
@@ -259,12 +278,18 @@ export async function runSearch<TItem = any>(
   request: SearchRequestBody,
   options: RunSearchOptions = {},
 ): Promise<SearchResult<TItem>> {
-  const { select, include, omit, ...queryOptions } = options;
+  const { select, include, omit, transaction, ...queryOptions } = options;
   const query = toPrismaQuery(request, queryOptions);
   const { page, pageSize } = pageOf(request);
-  const [items, total] = await client.$transaction([
+  const queries = [
     delegate.findMany({ ...query, select, include, omit }),
     delegate.count({ where: query.where }),
-  ] as never[]);
+  ];
+  const [items, total] = transaction
+    ? await client.$transaction(
+        queries as never[],
+        transaction === true ? undefined : transaction,
+      )
+    : await Promise.all(queries);
   return { items: items as TItem[], total: total as number, page, pageSize };
 }

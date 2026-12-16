@@ -1,6 +1,6 @@
 {
   "name": "nestjs-prisma-search",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Typed, validated and OpenAPI-documented search endpoints for NestJS + Prisma: field filters with AND/OR/NOT, sorting, free-text search and paging from one declaration.",
   "keywords": [
     "nestjs",
